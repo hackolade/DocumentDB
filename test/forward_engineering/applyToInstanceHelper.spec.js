@@ -28,17 +28,17 @@ describe('applyToInstance', () => {
 		const script = [
 			'use shop;',
 			'db.createCollection("orders");',
-			'db.getCollection("orders").insert({ "_id": ObjectId("5f1d7a1e2a3b4c5d6e7f8091"), "min": new MinKey(1), "max": MaxKey(1), "code": Code("function () {}"), "bin": BinData(0,"abc"), "ts": Timestamp(1460127718, 1) });',
+			'db.getCollection("orders").insert({ "orderId": ObjectId("5f1d7a1e2a3b4c5d6e7f8091"), "min": new MinKey(1), "max": MaxKey(1), "code": Code("function () {}"), "bin": BinData(0,"abc"), "ts": Timestamp(1460127718, 1) });',
 		].join('\n');
 
-		const error = await new Promise(resolve =>
-			applyToInstance({ script, entitiesData: {}, hiddenKeys: [] }, logger, resolve, app),
-		);
+		const error = await new Promise(resolve => {
+			applyToInstance({ script, entitiesData: {}, hiddenKeys: [] }, logger, resolve, app);
+		});
 
 		assert.ifError(error);
 		const [document] = insertedDocuments;
-		assert.ok(document._id instanceof bson.ObjectId);
-		assert.strictEqual(document._id.toHexString(), '5f1d7a1e2a3b4c5d6e7f8091');
+		assert.ok(document.orderId instanceof bson.ObjectId);
+		assert.strictEqual(document.orderId.toHexString(), '5f1d7a1e2a3b4c5d6e7f8091');
 		assert.ok(document.min instanceof bson.MinKey);
 		assert.ok(document.max instanceof bson.MaxKey);
 		assert.strictEqual(document.code.code, 'function () {}');

@@ -2,8 +2,9 @@ const { describe, it, mock } = require('node:test');
 const assert = require('node:assert');
 const bson = require('bson');
 
+const orderId = new bson.ObjectId();
 const customerId = new bson.ObjectId();
-const documents = [{ _id: new bson.ObjectId(), customerId, total: 1.5 }];
+const documents = [{ _id: orderId, customerId, total: 1.5 }];
 
 mock.module('../../shared/mongoDbClient.js', {
 	namedExports: {
@@ -40,11 +41,11 @@ describe('getDbCollectionsData', () => {
 			collectionData: { dataBaseNames: ['shop'], collections: { shop: ['orders'] } },
 		};
 
-		const [collection] = await new Promise((resolve, reject) =>
-			getDbCollectionsData(data, logger, (error, result) => (error ? reject(error) : resolve(result))),
-		);
+		const [collection] = await new Promise((resolve, reject) => {
+			getDbCollectionsData(data, logger, (error, result) => (error ? reject(error) : resolve(result)));
+		});
 
-		assert.deepStrictEqual(collection.relationshipDocuments, [{ _id: documents[0]._id, customerId }]);
+		assert.deepStrictEqual(collection.relationshipDocuments, [{ _id: orderId, customerId }]);
 		assert.deepStrictEqual(collection.validation.jsonSchema, {
 			properties: { total: { type: 'numeric', mode: 'double' } },
 		});
