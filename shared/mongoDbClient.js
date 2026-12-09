@@ -1,6 +1,9 @@
-const { MongoClient } = require('mongodb');
+const { MongoClient, MongoCompatibilityError } = require('mongodb');
 const mongodbSample = require('mongodb-collection-sample');
 const { getError } = require('./getError');
+
+const UNSUPPORTED_SERVER_MESSAGE =
+	'This cluster runs a version older than DocumentDB 5.0. Hackolade Studio supports DocumentDB 5.0 and later.';
 
 let sshTunnel = null;
 let connection = null;
@@ -41,18 +44,13 @@ const generateConnectionParams = ({ connectionInfo }) => {
 
 	const prepareUrl = () => `${baseUrl}${urlParams.toString()}`;
 
-	const commonOptions = {
-		useUnifiedTopology: true,
-	};
-
 	if ((isTrustCustom && ssh) || sslType === 'UNVALIDATED_SSL') {
 		return {
 			url: prepareUrl(),
 			options: {
-				...commonOptions,
 				tls: true,
 				tlsAllowInvalidHostnames: true,
-				sslValidate: false,
+				tlsAllowInvalidCertificates: true,
 			},
 		};
 	}
@@ -65,17 +63,13 @@ const generateConnectionParams = ({ connectionInfo }) => {
 		return {
 			url: prepareUrl(),
 			options: {
-				...commonOptions,
 				tlsCAFile: certAuthority,
 			},
 		};
 	} else {
 		return {
 			url: prepareUrl(),
-			options: {
-				...commonOptions,
-				useNewUrlParser: true,
-			},
+			options: {},
 		};
 	}
 };
@@ -93,7 +87,7 @@ const connect = async (connectionInfo, sshService) => {
 
 		const params = generateConnectionParams({ connectionInfo });
 
-		connection = await MongoClient.connect(params.url, params.options);
+		connection = await connectClient(params);
 
 		return createConnection({ connection });
 	} catch (err) {
@@ -103,57 +97,44 @@ const connect = async (connectionInfo, sshService) => {
 	}
 };
 
-const createConnection = ({ connection }) => {
-	const getDatabases = () => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db();
-			db.admin().listDatabases((error, dbs) => {
-				if (error) {
-					return reject(getError(error));
-				} else {
-					return resolve(dbs.databases);
-				}
-			});
-		});
-	};
-
-	const getCollections = dbName => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db(dbName);
-
-			if (!db) {
-				return reject(getError(`Failed connection to database "${dbName}"`));
+// Driver 7 refuses servers older than MongoDB 4.4, but only reports it after the 30-second server selection timeout.
+const connectClient = async ({ url, options }) => {
+	const client = new MongoClient(url, options);
+	let onServerChange;
+	const unsupportedServer = new Promise((resolve, reject) => {
+		onServerChange = ({ newDescription }) => {
+			if (newDescription.error instanceof MongoCompatibilityError) {
+				reject(new Error(UNSUPPORTED_SERVER_MESSAGE));
 			}
+		};
+		client.on('serverDescriptionChanged', onServerChange);
+	});
 
-			db.listCollections().toArray((err, collections) => {
-				if (err) {
-					return reject(getError(err));
-				} else {
-					return resolve(collections);
-				}
-			});
-		});
+	try {
+		return await Promise.race([client.connect(), unsupportedServer]);
+	} catch (error) {
+		await client.close();
+		throw error;
+	} finally {
+		client.off('serverDescriptionChanged', onServerChange);
+	}
+};
+
+const createConnection = ({ connection }) => {
+	const getDatabases = async () => {
+		const { databases } = await connection.db().admin().listDatabases();
+		return databases;
 	};
 
-	const getBuildInfo = () => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db();
+	const getCollections = dbName => connection.db(dbName).listCollections().toArray();
 
-			db.admin().buildInfo((err, info) => {
-				if (err) {
-					reject(getError(err));
-				} else {
-					resolve(info);
-				}
-			});
-		});
-	};
+	const getBuildInfo = () => connection.db().admin().buildInfo();
 
 	const getDataStream = (dbName, collectionName, options) => {
 		const db = connection.db(dbName);
 
 		if (!options.sort || Object.keys(options.sort).length === 0) {
-			return mongodbSample(db, collectionName, options);
+			return mongodbSample(callbackifyDbInstance(db), collectionName, options);
 		}
 
 		const collection = db.collection(collectionName);
@@ -222,42 +203,10 @@ const createConnection = ({ connection }) => {
 		});
 	};
 
-	const getCountByDirectCommand = ({ db, collectionName, scale = 1000000 }) =>
-		db.command({ collStats: collectionName, scale }).catch(err => Promise.reject(getError(err)));
+	const getCount = (dbName, collectionName) =>
+		connection.db(dbName).collection(collectionName).estimatedDocumentCount();
 
-	const getCount = (dbName, collectionName) => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db(dbName);
-			const collection = db.collection(collectionName);
-
-			collection.estimatedDocumentCount((err, count) => {
-				if (!err) {
-					return resolve(count);
-				}
-
-				if (err.message.includes('Unrecognized pipeline stage name: $collStats')) {
-					return getCountByDirectCommand({ db, collectionName }).then(resolve).catch(reject);
-				}
-
-				return reject(getError(err));
-			});
-		});
-	};
-
-	const findOne = (dbName, collectionName, query) => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db(dbName);
-			const collection = db.collection(collectionName);
-
-			collection.findOne(query, (err, result) => {
-				if (err) {
-					return reject(getError(err));
-				} else {
-					return resolve(result);
-				}
-			});
-		});
-	};
+	const findOne = (dbName, collectionName, query) => connection.db(dbName).collection(collectionName).findOne(query);
 
 	const hasPermission = async (dbName, collectionName) => {
 		try {
@@ -273,20 +222,8 @@ const createConnection = ({ connection }) => {
 		}
 	};
 
-	const getIndexes = (dbName, collectionName) => {
-		return new Promise((resolve, reject) => {
-			const db = connection.db(dbName);
-			const collection = db.collection(collectionName);
-
-			collection.indexes({ full: true }, (err, indexes) => {
-				if (err) {
-					return reject(getError(err));
-				}
-
-				return resolve(indexes);
-			});
-		});
-	};
+	const getIndexes = (dbName, collectionName) =>
+		connection.db(dbName).collection(collectionName).indexes({ full: true });
 
 	const getCollection = (dbName, collectionName) => {
 		const db = connection.db(dbName);
@@ -341,6 +278,43 @@ const close = sshService => {
 		sshTunnel = false;
 		sshService.closeConsumer();
 	}
+};
+
+// mongodb-collection-sample still calls these two methods with callbacks, which the driver no longer accepts.
+const callbackifyDbInstance = dbInstance => {
+	return Object.assign(Object.create(Object.getPrototypeOf(dbInstance)), dbInstance, {
+		admin() {
+			const dbAdmin = dbInstance.admin();
+
+			return Object.assign(Object.create(Object.getPrototypeOf(dbAdmin)), dbAdmin, {
+				async serverInfo(cb) {
+					try {
+						cb(null, await dbAdmin.serverInfo());
+					} catch (error) {
+						cb(error);
+					}
+				},
+			});
+		},
+		collection(collectionName) {
+			const collection = dbInstance.collection(collectionName);
+
+			return Object.assign(Object.create(Object.getPrototypeOf(collection)), collection, {
+				async countDocuments(query, options, cb) {
+					const callback = typeof options === 'function' ? options : cb;
+
+					try {
+						callback(
+							null,
+							await collection.countDocuments(query, typeof options === 'function' ? {} : options),
+						);
+					} catch (error) {
+						callback(error);
+					}
+				},
+			});
+		},
+	});
 };
 
 const encodeURIComponentRFC3986 = str =>

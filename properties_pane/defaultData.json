@@ -10,7 +10,7 @@
 {
 	"model": {
 		"modelName": "New model",
-		"dbVersion": "4.0.0",
+		"dbVersion": "5.0.0",
 		"dbVendor": "DocumentDB"
 	},
 	"container": {
