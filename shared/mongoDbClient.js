@@ -1,6 +1,9 @@
-const { MongoClient } = require('mongodb');
+const { MongoClient, MongoCompatibilityError } = require('mongodb');
 const mongodbSample = require('mongodb-collection-sample');
 const { getError } = require('./getError');
+
+const UNSUPPORTED_SERVER_MESSAGE =
+	'This cluster runs a version older than DocumentDB 5.0. Hackolade Studio supports DocumentDB 5.0 and later.';
 
 let sshTunnel = null;
 let connection = null;
@@ -84,13 +87,36 @@ const connect = async (connectionInfo, sshService) => {
 
 		const params = generateConnectionParams({ connectionInfo });
 
-		connection = await MongoClient.connect(params.url, params.options);
+		connection = await connectClient(params);
 
 		return createConnection({ connection });
 	} catch (err) {
 		const message =
 			err.code === 18 ? 'Authentication failed. Please, check connection settings and try again' : err.message;
 		throw new Error(message);
+	}
+};
+
+// Driver 7 refuses servers older than MongoDB 4.4, but only reports it after the 30-second server selection timeout.
+const connectClient = async ({ url, options }) => {
+	const client = new MongoClient(url, options);
+	let onServerChange;
+	const unsupportedServer = new Promise((resolve, reject) => {
+		onServerChange = ({ newDescription }) => {
+			if (newDescription.error instanceof MongoCompatibilityError) {
+				reject(new Error(UNSUPPORTED_SERVER_MESSAGE));
+			}
+		};
+		client.on('serverDescriptionChanged', onServerChange);
+	});
+
+	try {
+		return await Promise.race([client.connect(), unsupportedServer]);
+	} catch (error) {
+		await client.close();
+		throw error;
+	} finally {
+		client.off('serverDescriptionChanged', onServerChange);
 	}
 };
 
