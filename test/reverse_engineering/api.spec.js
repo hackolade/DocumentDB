@@ -4,7 +4,7 @@ const bson = require('bson');
 
 const orderId = new bson.ObjectId();
 const customerId = new bson.ObjectId();
-const documents = [{ _id: orderId, customerId, total: 1.5 }];
+const documents = [{ _id: orderId, customerId, total: 1.5, createdAt: new bson.Timestamp({ t: 1, i: 1 }) }];
 
 mock.module('../../shared/mongoDbClient.js', {
 	namedExports: {
@@ -33,7 +33,7 @@ const { getDbCollectionsData } = require('../../reverse_engineering/api');
 const logger = { clear() {}, log() {}, progress() {} };
 
 describe('getDbCollectionsData', () => {
-	it('keeps ObjectId fields for relationships and leaves them out of the JSON schema', async () => {
+	it('keeps ObjectId fields for relationships and leaves ObjectId and Timestamp out of the JSON schema', async () => {
 		const data = {
 			recordSamplingSettings: { active: 'absolute', absolute: { value: 10 } },
 			fieldInference: { active: 'alphabetical' },

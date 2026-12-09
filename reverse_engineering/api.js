@@ -348,7 +348,7 @@ const getSampleDocSize = (count, recordSamplingSettings) => {
 };
 
 function getJsonSchema(doc) {
-	if (doc instanceof bson.ObjectId || doc instanceof bson.DBRef) {
+	if (doc instanceof bson.ObjectId || doc instanceof bson.DBRef || doc instanceof bson.Timestamp) {
 		return;
 	}
 
