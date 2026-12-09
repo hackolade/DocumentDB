@@ -1,0 +1,31 @@
+diff --git a/node_modules/mongodb/lib/cmap/auth/mongo_credentials.js b/node_modules/mongodb/lib/cmap/auth/mongo_credentials.js
+index 648a26f..cb08097 100644
+--- a/node_modules/mongodb/lib/cmap/auth/mongo_credentials.js
++++ b/node_modules/mongodb/lib/cmap/auth/mongo_credentials.js
+@@ -16,6 +16,8 @@ function getDefaultAuthMechanism(hello) {
+                 ? providers_1.AuthMechanism.MONGODB_SCRAM_SHA256
+                 : providers_1.AuthMechanism.MONGODB_SCRAM_SHA1;
+         }
++        // Same fallback as driver 3.7. MongoDB 3.6, Cosmos DB and DocumentDB may not list their mechanisms.
++        return providers_1.AuthMechanism.MONGODB_SCRAM_SHA1;
+     }
+     return providers_1.AuthMechanism.MONGODB_SCRAM_SHA256;
+ }
+diff --git a/node_modules/mongodb/lib/cmap/wire_protocol/constants.js b/node_modules/mongodb/lib/cmap/wire_protocol/constants.js
+index d7a03e1..f9af14d 100644
+--- a/node_modules/mongodb/lib/cmap/wire_protocol/constants.js
++++ b/node_modules/mongodb/lib/cmap/wire_protocol/constants.js
+@@ -1,11 +1,11 @@
+ "use strict";
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.OP_MSG = exports.OP_COMPRESSED = exports.OP_DELETE = exports.OP_QUERY = exports.OP_INSERT = exports.OP_UPDATE = exports.OP_REPLY = exports.MIN_SUPPORTED_RAW_DATA_SERVER_VERSION = exports.MIN_SUPPORTED_RAW_DATA_WIRE_VERSION = exports.MIN_SUPPORTED_QE_SERVER_VERSION = exports.MIN_SUPPORTED_QE_WIRE_VERSION = exports.MAX_SUPPORTED_WIRE_VERSION = exports.MIN_SUPPORTED_WIRE_VERSION = exports.MIN_SUPPORTED_SNAPSHOT_READS_SERVER_VERSION = exports.MIN_SUPPORTED_SNAPSHOT_READS_WIRE_VERSION = exports.MAX_SUPPORTED_SERVER_VERSION = exports.MIN_SUPPORTED_SERVER_VERSION = void 0;
+-exports.MIN_SUPPORTED_SERVER_VERSION = '4.4';
++exports.MIN_SUPPORTED_SERVER_VERSION = '3.6';
+ exports.MAX_SUPPORTED_SERVER_VERSION = '9.0';
+ exports.MIN_SUPPORTED_SNAPSHOT_READS_WIRE_VERSION = 13;
+ exports.MIN_SUPPORTED_SNAPSHOT_READS_SERVER_VERSION = '5.0';
+-exports.MIN_SUPPORTED_WIRE_VERSION = 9;
++exports.MIN_SUPPORTED_WIRE_VERSION = 6;
+ exports.MAX_SUPPORTED_WIRE_VERSION = 29;
+ exports.MIN_SUPPORTED_QE_WIRE_VERSION = 21;
+ exports.MIN_SUPPORTED_QE_SERVER_VERSION = '7.0';

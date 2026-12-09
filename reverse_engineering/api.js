@@ -301,7 +301,7 @@ const filterPotentialForeignKeys = documents => {
 
 	const iterateProps = document => {
 		return Object.keys(document).reduce((obj, prop) => {
-			if (document?.[prop]?._bsontype === 'ObjectID') {
+			if (document?.[prop]?._bsontype === 'ObjectId') {
 				return { ...obj, [prop]: document[prop] };
 			} else if (document?.[prop]?._bsontype === 'DBRef') {
 				return { ...obj };
@@ -348,7 +348,7 @@ const getSampleDocSize = (count, recordSamplingSettings) => {
 };
 
 function getJsonSchema(doc) {
-	if (doc instanceof bson.ObjectID || doc instanceof bson.DBRef) {
+	if (doc instanceof bson.ObjectId || doc instanceof bson.DBRef) {
 		return;
 	}
 

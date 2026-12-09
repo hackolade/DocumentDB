@@ -152,13 +152,13 @@ const runMongoDbScript = ({ mongodbScript, logger: loggerInstance, connection, n
 
 	const context = {
 		ISODate: d => new Date(d),
-		ObjectId: bson.ObjectId,
-		Binary: bson.Binary,
-		BinData: (i, data) => bson.Binary(data),
-		MinKey: bson.MinKey,
-		MaxKey: bson.MaxKey,
-		Code: bson.Code,
-		Timestamp: bson.Timestamp,
+		ObjectId: callableWithoutNew(bson.ObjectId),
+		Binary: callableWithoutNew(bson.Binary),
+		BinData: (subType, data) => new bson.Binary(Buffer.from(data)),
+		MinKey: callableWithoutNew(bson.MinKey),
+		MaxKey: callableWithoutNew(bson.MaxKey),
+		Code: callableWithoutNew(bson.Code),
+		Timestamp: (t, i) => new bson.Timestamp({ t, i }),
 
 		useDb(dbName) {
 			currentDb = dbName;
@@ -229,6 +229,12 @@ const createProgressLog = logger => ({
 		}
 	},
 });
+
+// Scripts call ObjectId("…") or MinKey() without `new`, like the mongo shell. bson classes need `new`.
+const callableWithoutNew = BsonClass =>
+	function (...args) {
+		return new BsonClass(...args);
+	};
 
 function convertBson(sample) {
 	return sample
