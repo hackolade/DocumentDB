@@ -5,7 +5,7 @@ const { hckFetchAwsSdkHttpHandler } = require('@hackolade/fetch');
 
 let instance = null;
 
-const getCredentials = async ({ connectionInfo = {}, logger = {} }) => {
+const getCredentials = async ({ connectionInfo = {}, logger = {}, requestHandler }) => {
 	const logSessionToken = () => logger.info(`AWS session token provided, including it into credentials.`);
 
 	const { accessKeyId, secretAccessKey, sessionToken } = connectionInfo;
@@ -13,7 +13,11 @@ const getCredentials = async ({ connectionInfo = {}, logger = {} }) => {
 	if (!accessKeyId || !secretAccessKey) {
 		logger.info(`'Access Key ID' or 'Secret Access Key' were not specified, checking system AWS credentials...`);
 		try {
-			const credentials = await fromIni()();
+			// Web identity profiles only read the handler from parentClientConfig, SSO only from clientConfig.
+			const credentials = await fromIni({
+				clientConfig: { requestHandler },
+				parentClientConfig: { requestHandler },
+			})();
 			logger.info('AWS credentials were successfully obtained from the file.');
 			if (credentials.sessionToken) {
 				logSessionToken();
@@ -43,10 +47,12 @@ const getDocDbClientInstance = async ({ connectionInfo = {}, logger } = {}) => {
 
 	const { region, queryRequestTimeout, dbClusterIdentifier } = connectionInfo;
 
+	const requestHandler = hckFetchAwsSdkHttpHandler({ requestTimeout: queryRequestTimeout });
+
 	const docDbClient = new DocDBClient({
 		region,
-		credentials: await getCredentials({ connectionInfo, logger }),
-		requestHandler: hckFetchAwsSdkHttpHandler({ requestTimeout: queryRequestTimeout }),
+		credentials: await getCredentials({ connectionInfo, logger, requestHandler }),
+		requestHandler,
 	});
 
 	instance = {
